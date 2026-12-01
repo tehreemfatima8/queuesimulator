@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "dgSpecHash": "7JWDVwk8p+M=",
+  "success": true,
+  "projectFilePath": "C:\\Users\\Muhammad Moiz\\Documents\\tehreem uni\\6sem\\modeling and simulation\\simulator\\simulator-main\\QueueSim\\QueueSim.csproj",
+  "expectedPackageFiles": [
+    "C:\\Users\\Muhammad Moiz\\.nuget\\packages\\microsoft.netcore.app.ref\\8.0.32\\microsoft.netcore.app.ref.8.0.32.nupkg.sha512",
+    "C:\\Users\\Muhammad Moiz\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\8.0.32\\microsoft.windowsdesktop.app.ref.8.0.32.nupkg.sha512",
+    "C:\\Users\\Muhammad Moiz\\.nuget\\packages\\microsoft.aspnetcore.app.ref\\8.0.32\\microsoft.aspnetcore.app.ref.8.0.32.nupkg.sha512"
+  ],
+  "logs": []
+}

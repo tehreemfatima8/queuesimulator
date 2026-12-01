@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Queue Simulator</title>
+<!-- UI only: this page draws. All calculations are done by the C# files in the Logic folder. -->
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);--bg:#f4f6f9;--card:#fff;--text:#1b2430;--mut:#667085;--line:#e1e5ea;--acc:#0f766e;--c0:#3b82f6;--c1:#ef4444;--c2:#f59e0b;--c3:#22c55e;color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#14171c;--card:#1e232b;--text:#e8ebf0;--mut:#98a2b3;--line:#323946;--acc:#2dd4bf;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#14171c;--card:#1e232b;--text:#e8ebf0;--mut:#98a2b3;--line:#323946;--acc:#2dd4bf;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font:14px system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:16px 22px}
+h1{font-size:21px;margin:0 0 2px}h2{font-size:15px;margin:0 0 10px}.sub,.note{color:var(--mut);font-size:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;align-items:end}
+label{display:block;font-size:12px;color:var(--mut)}input[type=number],select{width:100%;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font-size:14px}
+.r{display:flex;gap:18px;flex-wrap:wrap;margin-bottom:10px}.r label{display:flex;gap:6px;align-items:center;color:var(--text);font-size:14px}
+button{background:var(--acc);color:#fff;border:0;border-radius:8px;padding:9px 18px;font-size:14px;cursor:pointer}button.s{background:var(--bg);color:var(--text);border:1px solid var(--line);padding:5px 12px}
+@media(prefers-color-scheme:dark){button:not(.s){color:#10211f}}
+.k{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}.k div{background:var(--bg);border-radius:8px;padding:9px}.k b{display:block;font-size:18px}.k span{font-size:11px;color:var(--mut)}
+table{border-collapse:collapse;width:100%;font-size:12.5px}th,td{padding:4px 7px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}th{color:var(--mut);font-weight:500}tfoot td{font-weight:600}
+.sc{overflow-x:auto}.bar{height:8px;border-radius:4px;background:var(--acc)}.lg{font-size:12px;color:var(--mut);margin-bottom:4px}.lg i{display:inline-block;width:11px;height:11px;border-radius:2px;margin:0 4px 0 12px;vertical-align:-2px}
+.rg{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:8px}.rg div{background:var(--bg);border-radius:8px;padding:10px;font-size:12.5px}.rg b{display:block;margin-bottom:4px;font-size:13px}.ok{color:var(--c3)}.wn{color:var(--c2)}.bd{color:var(--c1)}
+</style></head><body>
+<h1>Queue Simulator</h1>
+<div class="sub">General discrete-event simulator: FIFO or priority, M/M/c, M/G/c and G/G/c with any number of servers. Times are in minutes.</div>
+
+<div class="card"><h2>1. Mechanism</h2>
+<div class="r"><label><input type="radio" name="mech" value="fifo" checked> Standard (FIFO)</label><label><input type="radio" name="mech" value="pri"> Priority (1 highest, 2 medium, 3 lowest, assigned randomly)</label></div>
+<div class="r" id="pre"><label><input type="radio" name="pre" value="np" checked> Non-preemptive (a started service is never interrupted)</label><label><input type="radio" name="pre" value="p"> Preemptive resume (a higher priority customer takes the server, the interrupted one continues later)</label></div></div>
+
+<div class="card"><h2>2. Queue model</h2>
+<div class="r"><label><input type="radio" name="model" value="MM" checked> M/M/c</label><label><input type="radio" name="model" value="MG"> M/G/c</label><label><input type="radio" name="model" value="GG"> G/G/c</label><button class="s" id="ex">Hospital example</button></div>
+<div class="g" id="prm"></div><div class="note" id="src" style="margin-top:8px"></div></div>
+
+<div class="card"><h2>Utilization and basic metrics</h2><div class="k" id="met"></div><div id="stab" style="margin:8px 0"></div><button id="run">Run simulation</button></div>
+
+<div id="out" style="display:none">
+<div class="card"><h2>Simulation summary</h2><div class="k" id="sum"></div></div>
+<div class="card"><h2>Server-wise performance</h2><div class="sc"><table id="srv"></table></div></div>
+<div class="card"><h2>Server Gantt chart</h2><div class="lg" id="glg"></div><div class="sc" id="gantt"></div><div class="note" id="plog" style="margin-top:6px"></div></div>
+<div class="card" id="ptc"><h2>Poisson cumulative probability table (arrival lookup)</h2><div class="sc" id="ptab"></div></div>
+<div class="card"><h2>Result table</h2><div class="sc"><table id="tb"></table></div><div style="margin-top:8px"><button class="s" id="pv">Previous</button> <button class="s" id="nx">Next</button> <span class="note" id="pgi"></span></div></div>
+<div class="card"><h2>Time vs number of arrivals</h2><div id="c1"></div></div>
+<div class="card"><h2>Waiting time in queue vs customer number</h2><div class="lg" id="l2"></div><div id="c2"></div></div>
+<div class="card"><h2>Turnaround time (departure minus arrival) vs customer number</h2><div class="lg" id="l3"></div><div id="c3"></div></div>
+<div class="card"><h2>Queue length over time</h2><div id="c4"></div></div>
+<div class="card"><h2>Waiting time vs number of servers</h2><div class="note">Same customers and same random numbers, only the number of servers changes, so you can see how much each extra server helps.</div><div id="c5"></div></div>
+<div class="card"><h2>Recommendations</h2><div class="rg" id="rec"></div></div>
+</div>
+
+<script>
+const $=i=>document.getElementById(i),f=(v,d=2)=>(+v).toFixed(d),rv=n=>document.querySelector('input[name='+n+']:checked').value;
+const V={c:1,t0:0,lam:.4558,mu:.4906,ad:'U',sd:'N',a1:1,a2:5,am:3,as:1,s1:1,s2:5,sm:2,ss:.5,nv:30},N=k=>+V[k];
+const COL=['var(--c0)','var(--c1)','var(--c2)','var(--c3)'];
+const kinds=()=>{const m=rv('model');return[m=='GG'?V.ad:'M',m=='MM'?'M':V.sd]};
+const fld=(id,l,st)=>`<div><label>${l}</label><input type="number" id="${id}" value="${V[id]}" step="${st||'any'}"></div>`;
+const sel=(id,l)=>`<div><label>${l}</label><select id="${id}"><option value="U"${V[id]=='U'?' selected':''}>Uniform</option><option value="N"${V[id]=='N'?' selected':''}>Normal</option></select></div>`;
+function build(){const m=rv('model');let h=fld('c','Servers (c, 1 to 10)',1)+fld('t0','Servers start at (min, 0 = from the start)',1);
+ h+=m=='GG'?sel('ad','Arrival distribution')+(V.ad=='U'?fld('a1','Arrival minimum (a)')+fld('a2','Arrival maximum (b)'):fld('am','Arrival mean')+fld('as','Arrival std deviation')):fld('lam','Arrival rate λ (customers/min)');
+ h+=m=='MM'?fld('mu','Service rate μ (customers/min)'):sel('sd','Service distribution')+(V.sd=='U'?fld('s1','Service minimum (a)')+fld('s2','Service maximum (b)'):fld('sm','Service mean')+fld('ss','Service std deviation'));
+ if(m=='GG')h+=fld('nv','Customers to generate (max 150)',1);
+ $('prm').innerHTML=h;
+ $('prm').querySelectorAll('input,select').forEach(e=>e.oninput=()=>{V[e.id]=e.value;if(e.tagName=='SELECT')build();sync()})}
+// ---- talk to the C# program (no calculation here, only sending settings and showing answers) ----
+const nn=k=>N(k)||0;
+const settings=()=>({model:rv('model'),priority:rv('mech')=='pri',preemptive:rv('mech')=='pri'&&rv('pre')=='p',servers:Math.trunc(nn('c')),serverStart:nn('t0'),arrivalRate:nn('lam'),serviceRate:nn('mu'),arrivalDist:V.ad,serviceDist:V.sd,arrivalMin:nn('a1'),arrivalMax:nn('a2'),arrivalMean:nn('am'),arrivalStd:nn('as'),serviceMin:nn('s1'),serviceMax:nn('s2'),serviceMean:nn('sm'),serviceStd:nn('ss'),customers:Math.trunc(nn('nv'))});
+const post=async url=>{let r;try{r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(settings())})}catch(e){throw new Error('Cannot reach the C# program: '+e.message)}if(!r.ok)throw new Error(await r.text());return r.json()};
+const ST={ok:'<span class="ok">Stable: ρ &lt; 1, the queue stays under control.</span>',warn:'<span class="wn">Stable but congested: ρ is close to 1, long waits are expected.</span>',bad:'<span class="bd">Unstable: ρ ≥ 1, the queue keeps growing while customers arrive.</span>'};
+async function sync(){$('out').style.display='none';$('pre').style.display=rv('mech')=='pri'?'':'none';
+ let p;try{p=await post('/api/preview')}catch(e){$('met').innerHTML='';const sp=document.createElement('span');sp.className='bd';sp.textContent=e.message;$('stab').replaceChildren(sp);return}
+ const[k1,k2]=kinds(),nc=p.customers;
+ $('met').innerHTML=[['Arrival rate λ',f(p.arrivalRate,4)+'/min'],['Service rate μ per server',f(p.serviceRate,4)+'/min'],['Mean service time',f(p.meanService)+' min'],['Servers c',p.servers],['Servers start at',p.serverStart+' min'],['Utilization ρ = arrival rate ÷ (c × service rate)',f(p.utilization*100,1)+'%'],['Customers generated',nc]].map(a=>`<div><b>${a[1]}</b><span>${a[0]}</span></div>`).join('');
+ $('stab').innerHTML=ST[p.stability];
+ const fm={U:'Uniform, x = a + (b−a)·R',N:'Normal, z = Φ⁻¹(R) and x = mean + σ·z'};
+ $('src').innerHTML=(k1=='M'?`Arrivals: Poisson cumulative table, P(x) = e^−λ·λ^x / x! with λ = ${f(N('lam'),4)}. Lookup = previous cumulative probability + 0.00001 (first row 0). A random number is searched in the lookup column to give the minutes between arrivals, and customer 1 arrives at time 0. Generation stops when the cumulative probability reaches 1, giving ${nc} rows, so ${nc} customers are generated and then their service times are generated.`:`Arrivals: ${fm[k1]}. You choose how many customers to generate.`)+'<br>'+(k2=='M'?'Service: x = ROUNDUP(−(1/μ)·ln(R)), where 1/μ is the mean service time.':`Service: ${fm[k2]}.`)}
+document.querySelectorAll('input[name=mech],input[name=model],input[name=pre]').forEach(e=>e.onchange=()=>{build();sync()});
+$('ex').onclick=()=>{document.querySelector('input[name=model][value=MM]').checked=true;document.querySelector('input[name=mech][value=fifo]').checked=true;V.c=1;V.t0=120;V.lam=.4558;V.mu=.4906;build();sync()};
+
+let D=null,pg=0;
+async function run(){
+ let r;try{r=await post('/api/run')}catch(e){alert(e.message);return}
+ const st=settings(),pri=st.priority,pre=st.preemptive,c=r.servers,span=r.span,t0=r.serverStart,n=r.customers.length,m=r.summary,tab=r.poissonTable,qp=r.queue,sw=r.sweep,log=r.preemptionLog;
+ const C=r.customers.map(u=>({id:u.id,Ra:u.ranArrival,ia:u.interArrival,arr:u.arrival,Rs:u.ranService,sv:u.service,pr:u.priority,st:u.start,en:u.end,w:u.wait,ta:u.turnaround,rs:u.response,sl:u.serversUsed})),by={};C.forEach(u=>by[u.id]=u);
+ const segs=r.segments.map(g=>({u:by[g.id],s:g.server,st:g.start,en:g.end}));
+ D={C,c,span,pri,n,segs,t0,avg:r.averages};pg=0;
+ $('sum').innerHTML=[['Total customers',m.totalCustomers],['Avg inter-arrival',f(m.avgInterArrival)],['Avg service',f(m.avgService)],['Avg wait in queue',f(m.avgWait)],['Avg turnaround',f(m.avgTurnaround)],['Avg response',f(m.avgResponse)],['Max wait',m.maxWait],['Peak queue length',m.peakQueue],['Avg queue length',f(m.avgQueueLength)],['System utilization',f(m.systemUtilization*100,1)+'%'],['Customers who waited',m.customersWaited+' ('+f(m.percentWaited,0)+'%)'],['Simulation ends at',span+' min']].map(a=>`<div><b>${a[1]}</b><span>${a[0]}</span></div>`).join('');
+ const sr=(x,name,bold)=>`<tr${bold?' style="font-weight:600"':''}><td style="text-align:left">${name}</td><td>${x.served}</td>${pri?`<td>${x.priority1}</td><td>${x.priority2}</td><td>${x.priority3}</td>`:''}<td>${x.busy}</td><td>${x.idle}</td><td>${f(x.utilization*100,1)}%</td><td>${bold?'':`<div class="bar" style="width:${x.utilization*100}%"></div>`}</td></tr>`;
+ $('srv').innerHTML='<tr><th style="text-align:left">Server</th><th>Customers served</th>'+(pri?'<th>Priority 1</th><th>Priority 2</th><th>Priority 3</th>':'')+'<th>Busy (min)</th><th>Idle (min)</th><th>Utilization</th><th style="width:20%"></th></tr>'+r.serverRows.map((x,i)=>sr(x,'Server '+(i+1))).join('')+sr(r.total,'All servers',1);
+ const lg=pri?[1,2,3].map(p=>`<i style="background:${COL[p]}"></i>Priority ${p}`).join(''):`<i style="background:${COL[0]}"></i>Standard (no priority)`;$('glg').innerHTML=lg+(pre?' &nbsp; ↻ = resumed after preemption (dashed outline)':'');$('l2').innerHTML=lg;$('l3').innerHTML=lg;
+ gantt();$('plog').innerHTML=pre?(log.length?'<b>Preemption log</b><br>'+log.slice(0,40).join('<br>')+(log.length>40?`<br>... and ${log.length-40} more`:''):'No preemption happened in this run.'):'';
+ $('ptc').style.display=tab?'':'none';
+ if(tab)$('ptab').innerHTML='<table><tr><th>No. of mins between arrivals (x)</th><th>P(x) = e^−λ·λ^x / x!</th><th>Cumulative probability = Σ P(x)</th><th>Cumulative probability LOOKUP</th></tr>'+tab.map(w=>`<tr><td>${w.x}</td><td>${f(w.p,5)}</td><td>${f(w.cumulative,5)}</td><td>${f(w.lookup,5)}</td></tr>`).join('')+'</table>';
+ const ser=key=>pri?[1,2,3].map(p=>({c:COL[p],p:C.filter(u=>u.pr==p).map(u=>[u.id,u[key]])})):[{c:COL[0],p:C.map(u=>[u.id,u[key]])}];
+ $('c1').innerHTML=plot([{c:COL[0],p:C.map((u,i)=>[i+1,u.arr])}],'Number of arrivals','Time (min)',0);
+ $('c2').innerHTML=plot(ser('w'),'Customer number','Wait in queue (min)',0);$('c3').innerHTML=plot(ser('ta'),'Customer number','Departure minus arrival (min)',0);
+ $('c4').innerHTML=plot([{c:COL[0],p:qp}],'Time (min)','Customers waiting',1);
+  $('c5').innerHTML=plot([{c:COL[0],p:sw.map(x=>[x.servers,x.wait])}],'Number of servers','Avg wait in queue (min)',0,sw.map(x=>x.servers));
+ $('rec').innerHTML=r.recommendations.map(a=>`<div><b>${a.title}</b>${a.text}</div>`).join('');
+ table();$('out').style.display='block';$('out').scrollIntoView({behavior:'smooth'})}
+function plot(S,xl,yl,step,xt){const W=720,H=240,m={l:48,r:14,t:10,b:34};let xs=[0],ys=[0];S.forEach(s=>s.p.forEach(p=>{xs.push(p[0]);ys.push(p[1])}));
+ const x1=Math.max(...xs,1),y1=Math.max(...ys,1),sx=x=>m.l+x/x1*(W-m.l-m.r),sy=y=>H-m.b-y/y1*(H-m.t-m.b);
+ let g=`<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;font-size:10px;fill:var(--mut)">`;
+ (xt||[0,1,2,3,4].map(i=>x1*i/4)).forEach(xv=>{g+=`<line x1="${sx(xv)}" x2="${sx(xv)}" y1="${m.t}" y2="${H-m.b}" stroke="var(--line)"/><text x="${sx(xv)}" y="${H-m.b+13}" text-anchor="middle">${f(xv,0)}</text>`});
+ for(let i=0;i<=4;i++){const yv=y1*i/4;g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${sy(yv)}" y2="${sy(yv)}" stroke="var(--line)"/><text x="${m.l-5}" y="${sy(yv)+3}" text-anchor="end">${f(yv,y1<10?1:0)}</text>`}
+ g+=`<text x="${(m.l+W)/2}" y="${H-3}" text-anchor="middle">${xl}</text><text transform="translate(11 ${H/2}) rotate(-90)" text-anchor="middle">${yl}</text>`;
+ S.forEach(s=>{if(!s.p.length)return;let d='';s.p.forEach((p,i)=>{d+=i?(step?`H${sx(p[0])}V${sy(p[1])}`:`L${sx(p[0])} ${sy(p[1])}`):`M${sx(p[0])} ${sy(p[1])}`});g+=`<path d="${d}" fill="none" stroke="${s.c}" stroke-width="1.6"/>`;if(!step&&s.p.length<=150)s.p.forEach(p=>g+=`<circle cx="${sx(p[0])}" cy="${sy(p[1])}" r="2.2" fill="${s.c}"/>`)});
+ return g+'</svg>'}
+function gantt(){const{c,span,pri,segs}=D,pm=Math.max(900/span,4),L=70,W=L+span*pm+20,H=c*36+30;let tk=1;for(const s of [1,2,5,10,20,50,100,200,500,1000,2000])if(span/(tk=s)<=22)break;
+ let g=`<svg width="${W}" height="${H}" style="font-size:10px;fill:var(--mut)">`;
+ for(let s=0;s<c;s++)g+=`<text x="4" y="${s*36+22}">Server ${s+1}</text><line x1="${L}" x2="${W-10}" y1="${s*36+30}" y2="${s*36+30}" stroke="var(--line)"/>`;
+ if(D.t0>0)g+=`<rect x="${L}" y="0" width="${D.t0*pm}" height="${c*36}" fill="var(--line)" opacity=".6"/><text x="${L+4}" y="12">Servers not started</text>`;for(let v=0;v<=span;v+=tk)g+=`<line x1="${L+v*pm}" x2="${L+v*pm}" y1="0" y2="${c*36}" stroke="var(--line)"/><text x="${L+v*pm}" y="${H-3}" text-anchor="middle">${v}m</text>`;
+ segs.forEach(({u,s,st,en})=>{const x=L+st*pm,w=(en-st)*pm,rs=st>u.st;g+=`<rect x="${x}" y="${s*36+6}" width="${Math.max(1,w-1)}" height="24" rx="3" fill="${COL[pri?u.pr:0]}" stroke="${rs?'var(--text)':'none'}" stroke-width="1.5" stroke-dasharray="3 2"><title>C${u.id}: ${st} to ${en} min${pri?', priority '+u.pr:''}${rs?', resumed':''}</title></rect>`;if(w>20)g+=`<text x="${x+w/2}" y="${s*36+22}" text-anchor="middle" style="fill:#fff;font-weight:600">C${u.id}${rs?'↻':''}</text>`});
+ $('gantt').innerHTML=g+'</svg>'}
+function table(){const{C,pri,n,avg}=D,P=25,a=C.slice(pg*P,pg*P+P);
+ $('tb').innerHTML='<thead><tr><th>Customer</th><th>Ran# (interarrival)</th><th>Interarrival time</th><th>Arrival</th>'+(pri?'<th>Priority</th>':'')+'<th>Ran# (service)</th><th>Service</th><th>Start</th><th>End</th><th>Wait</th><th>Turnaround</th><th>Response</th><th>Server</th></tr></thead><tbody>'+a.map(u=>`<tr><td>${u.id}</td><td>${f(u.Ra)}</td><td>${u.ia}</td><td>${u.arr}</td>${pri?`<td>${u.pr}</td>`:''}<td>${f(u.Rs)}</td><td>${u.sv}</td><td>${u.st}</td><td>${u.en}</td><td>${u.w}</td><td>${u.ta}</td><td>${u.rs}</td><td>${[...new Set(u.sl)].map(s=>s+1).join(', ')}</td></tr>`).join('')+`</tbody><tfoot><tr><td>Average</td><td></td><td>${f(avg.interArrival)}</td><td>${f(avg.arrival)}</td>${pri?'<td></td>':''}<td></td><td>${f(avg.service)}</td><td>${f(avg.start)}</td><td>${f(avg.end)}</td><td>${f(avg.wait)}</td><td>${f(avg.turnaround)}</td><td>${f(avg.response)}</td><td></td></tr></tfoot>`;
+ $('pgi').textContent=`Customers ${pg*P+1} to ${Math.min(n,pg*P+P)} of ${n} (averages cover all ${n})`}
+$('pv').onclick=()=>{if(pg>0){pg--;table()}};$('nx').onclick=()=>{if((pg+1)*25<D.n){pg++;table()}};$('run').onclick=run;build();sync();
+</script></body></html>
